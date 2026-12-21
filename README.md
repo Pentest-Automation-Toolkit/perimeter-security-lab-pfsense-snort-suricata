@@ -13,7 +13,7 @@ I deployed a **pfSense** firewall, enforced traffic policy with custom stateful 
 
 ## Table of contents
 
-1. [What this project demonstrates](#what-this-project-demonstrates)
+1. [Key work](#key-work)
 2. [Skills and tools](#skills-and-tools)
 3. [Lab environment](#lab-environment)
 4. [Perimeter security concepts](#perimeter-security-concepts)
@@ -21,16 +21,19 @@ I deployed a **pfSense** firewall, enforced traffic policy with custom stateful 
 6. [Phase 2: Firewall rules](#phase-2-firewall-rules)
 7. [Phase 3: Snort IDS/IPS](#phase-3-snort-idsips)
 8. [Phase 4: Suricata IDS/IPS](#phase-4-suricata-idsips)
-9. [Key takeaways](#key-takeaways)
-10. [Scope and ethics](#scope-and-ethics)
+9. [MITRE ATT&CK mapping](#mitre-attck-mapping)
+10. [Blue Team hardening roadmap](#blue-team-hardening-roadmap)
+11. [Key takeaways](#key-takeaways)
+12. [Scope and ethics](#scope-and-ethics)
 
-## What this project demonstrates
+## Key work
 
 - Deployed and upgraded a pfSense CE firewall (2.7.0 to 2.7.2) with separate WAN and LAN interfaces, and resolved a real installation boot-loop issue.
 - Wrote stateful firewall rules (block SSH and FTP from the LAN, allow selected services) and applied rule-ordering best practices.
 - Installed and tuned Snort and Suricata using Snort Subscriber, Snort Community and Emerging Threats Open rule sets.
 - Authored custom IDS/IPS signatures for SSH lateral movement, internal ICMP and TCP SYN-flood traffic.
 - Simulated a denial-of-service attack with Metasploit and hping3, then triaged the alerts (source, destination, GID:SID, classification, priority).
+- Mapped the simulated attacks and detections to MITRE ATT&CK and delivered a Blue Team hardening roadmap (firewall, IDS/IPS, logging and SIEM integration).
 
 ## Skills and tools
 
@@ -271,6 +274,30 @@ The SYN-flood test produced alerts from the custom signature (SID 1000001, "DoS 
 | **Detection** | Signature-based, preprocessors | Signatures plus advanced protocol analysis (HTTP, TLS, DNS) |
 | **Logging** | Unified2 / system log | EVE JSON, easy SIEM integration |
 | **Best fit** | Lightweight, well-known rule ecosystem | High-speed links and multi-core hardware |
+
+## MITRE ATT&CK mapping
+
+| ID | Technique | Where it appears in the lab | Detecting / blocking control |
+| --- | --- | --- | --- |
+| **T1498** | Network Denial of Service | hping3 TCP SYN flood against 10.0.3.5:80 | Snort drop rule (SID 1000003); Suricata SYN-flood signature (SID 1000001) |
+| **T1499** | Endpoint Denial of Service | Metasploit `apache_range_dos` (2,000 requests) against the web service | Snort `http_inspect` alert, GID:SID 119:37 |
+| **T1046** | Network Service Discovery | SYN probes to test open ports (`hping3 -S -p 22`) | Firewall rules and logs; Snort/Suricata alerts |
+| **T1021.004** | Remote Services: SSH | Lateral-movement hunting rule for internal SSH (port 22) | LAN firewall block rule (TCP/22); custom IDS rule SID 1000001 |
+
+> T1021.004 is a detection use case: the lab hunts for the behavior and blocks SSH from the LAN, but no SSH attack chain was executed.
+
+## Blue Team hardening roadmap
+
+| Area | Recommended action | Mitigates |
+| --- | --- | --- |
+| **Management plane** | Change the default admin credentials, restrict the web configurator to a trusted management network, and use a trusted certificate instead of the self-signed one. | Unauthorized firewall administration |
+| **Firewall policy** | Default-deny posture, descriptive rules reviewed on a schedule, aliases for groups of hosts, and logging enabled only while troubleshooting. | Rule sprawl, accidental exposure |
+| **Flood protection** | Rate-limit and SYN-flood protection on exposed services (pfSense advanced rule options) in addition to IDS/IPS drop rules. | T1498, T1499 |
+| **IDS/IPS tuning** | Run in alert-only mode first, then enable Block Offenders; maintain Pass Lists for critical hosts and Suppress lists for confirmed false positives; keep rule sets on automatic updates. | False-positive outages, stale signatures |
+| **Segmentation** | Separate IoT, server, workstation and guest networks with VLANs and a DMZ for public services; restrict SSH and FTP between zones. | T1021.004, lateral movement |
+| **Logging and SIEM** | Forward firewall and IDS logs (Suricata EVE JSON and syslog) to a central SIEM and build alerts for repeated blocks, SYN floods and internal SSH attempts. | Delayed detection |
+| **Endpoint layer** | Keep EPP/EDR (for example Microsoft Defender) on hosts: a network firewall does not replace host protection, and vice versa. | Threats that bypass the perimeter |
+| **Resilience** | Deploy a second pfSense node in high availability (CARP) and back up the configuration after every change. | Single point of failure |
 
 ## Key takeaways
 
